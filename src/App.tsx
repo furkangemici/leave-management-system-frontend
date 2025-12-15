@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import LoginPage from './pages/Login'
+import OAuth2Callback from './pages/OAuth2Callback'
 import ActivatePage from './pages/Activate'
 import ResetPasswordPage from './pages/ResetPassword'
 import DashboardPage from './pages/Dashboard'
@@ -22,6 +23,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/oauth2/callback" element={<OAuth2Callback />} />
         <Route path="/activate/:inviteToken" element={<ActivatePage />} />
         <Route path="/activate" element={<ActivatePage />} />
         <Route path="/activate-account" element={<ActivatePage />} />

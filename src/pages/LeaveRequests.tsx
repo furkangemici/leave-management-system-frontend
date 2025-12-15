@@ -67,6 +67,22 @@ export default function LeaveRequestsPage() {
     }
   }, [activeTab])
 
+  // URL'den requestId parametresini kontrol et ve ilgili talebin geçmişini aç
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const requestId = params.get('requestId')
+    
+    if (requestId && data.length > 0 && activeTab === 'my') {
+      const id = parseInt(requestId)
+      const request = data.find(r => r.id === id)
+      if (request) {
+        handleShowHistory(id)
+        // URL'den parametreyi temizle
+        window.history.replaceState({}, '', '/leave-requests')
+      }
+    }
+  }, [data, activeTab])
+
   const handleCancel = async (id: number) => {
     if(!confirm('İzin talebini iptal etmek istediğinize emin misiniz?')) return
     try {
@@ -379,7 +395,7 @@ export default function LeaveRequestsPage() {
                 </div>
                 ) : (
                 <div className="relative border-l-2 border-gray-100 ml-4 space-y-8 py-2">
-                    {historyData.map((h, idx) => {
+                    {historyData.map((h, _) => {
                         const status = statusConfig[h.action] || { label: h.action, color: 'bg-gray-100 text-gray-600', icon: Info }
                         return (
                             <div key={h.id} className="relative pl-8">

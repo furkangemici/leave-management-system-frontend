@@ -107,6 +107,21 @@ export default function ManagerDashboard() {
     loadRequests()
   }, [])
 
+  // URL'den requestId parametresini kontrol et ve ilgili talebi aç
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const requestId = params.get('requestId')
+    
+    if (requestId && requests.length > 0) {
+      const request = requests.find(r => r.leaveRequestId === parseInt(requestId))
+      if (request) {
+        setSelectedRequest(request)
+        // URL'den parametreyi temizle
+        window.history.replaceState({}, '', '/manager/dashboard')
+      }
+    }
+  }, [requests])
+
   // Close calendar when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -525,8 +540,20 @@ export default function ManagerDashboard() {
                                         <div className="h-10 w-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-sm ring-2 ring-white shadow-sm">
                                             {getInitials(req.employeeFullName)}
                                         </div>
-                                        <div>
-                                            <div className="font-semibold text-gray-900">{req.employeeFullName}</div>
+                                        <div className="flex-1">
+                                            <div className="flex items-center gap-2">
+                                                <div className="font-semibold text-gray-900">{req.employeeFullName}</div>
+                                                {req.reason && (
+                                                    <div className="group relative">
+                                                        <FileText className="w-4 h-4 text-blue-500 cursor-help" />
+                                                        <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block z-50 w-64 p-3 bg-gray-900 text-white text-xs rounded-lg shadow-xl">
+                                                            <div className="font-semibold mb-1">Açıklama:</div>
+                                                            <div className="text-gray-200">{req.reason}</div>
+                                                            <div className="absolute left-4 top-full w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
                                             <div className="text-xs text-gray-500">{req.employeeDepartmentName}</div>
                                         </div>
                                     </div>
@@ -628,6 +655,20 @@ export default function ManagerDashboard() {
                     </button>
                 </div>
                 <div className="p-0 overflow-y-auto">
+                    {/* Talep Açıklaması */}
+                    {selectedRequest.reason && (
+                        <div className="p-4 bg-blue-50/30 border-b border-blue-100">
+                            <div className="flex items-start gap-2">
+                                <FileText className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+                                <div className="flex-1">
+                                    <h4 className="text-xs font-semibold text-blue-900 uppercase tracking-wider mb-1">Talep Açıklaması</h4>
+                                    <p className="text-sm text-gray-700 leading-relaxed">{selectedRequest.reason}</p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                    
+                    {/* Onay Geçmişi */}
                     {selectedRequest.approvalHistory && selectedRequest.approvalHistory.length > 0 ? (
                         <div className="divide-y divide-gray-100">
                             {selectedRequest.approvalHistory.map((history, index) => (

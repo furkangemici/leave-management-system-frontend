@@ -197,7 +197,7 @@ export default function MainLayout() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white/90 backdrop-blur border-b border-border/80 flex items-center justify-end px-6 gap-6">
+        <header className="h-16 bg-white/90 backdrop-blur border-b border-border/80 flex items-center justify-end px-6 gap-6 relative z-10">
           {/* Notifications */}
           <div className="relative" ref={notificationRef}>
             <button 
@@ -210,8 +210,9 @@ export default function MainLayout() {
               )}
             </button>
 
+            {/* Bildirim Paneli */}
             {showNotifications && (
-              <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-lg shadow-xl border border-gray-100 p-4 z-50 animate-in fade-in slide-in-from-top-2">
+              <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-lg shadow-2xl border border-gray-200 p-4 z-50 animate-in fade-in slide-in-from-top-2">
                  <div className="flex justify-between items-center mb-3">
                    <h3 className="font-bold text-gray-800">Bildirimler</h3>
                    {notifications.length > 0 && <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full">{notifications.length} Yeni</span>}

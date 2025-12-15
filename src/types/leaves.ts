@@ -69,6 +69,7 @@ export type ManagerLeaveResponseDTO = {
   currentStatus: RequestStatus
   workflowNextApproverRole: string
   approvalHistory: ApprovalHistoryDTO[]
+  reason?: string | null
 }
 
 export type AttachmentResponse = {

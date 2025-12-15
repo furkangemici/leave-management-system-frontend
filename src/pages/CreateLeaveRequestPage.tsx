@@ -1,13 +1,13 @@
 
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { Calendar as CalendarIcon, Upload, X, Check, ArrowLeft, Clock, FileText, Download, ChevronLeft } from 'lucide-react'
+import { Calendar as CalendarIcon, Upload, X, Check, ArrowLeft, Clock, FileText, ChevronLeft } from 'lucide-react'
 import { getAllLeaveTypes, createLeaveRequestMultipart } from '../services/api/leaves'
 import { getMyLeaveBalances } from '../services/api/employees'
 import type { LeaveTypeResponse, LeaveBalanceResponse } from '../types/leaves'
+
 
 // --- Date Helpers (No External Dependency) ---
 
@@ -74,8 +74,8 @@ export default function CreateLeaveRequestPage() {
   const [endDate, setEndDate] = useState<Date | null>(null)
   
   // Hourly State
-  const [startTime, setStartTime] = useState('09:00')
-  const [endTime, setEndTime] = useState('17:00')
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
 
   const [reason, setReason] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -139,7 +139,7 @@ export default function CreateLeaveRequestPage() {
     setStartTime(val)
     
     // Mazeret/Saatlik izin seçiliyse bitiş saatini otomatik +2 saat yap
-    if (isHourly) {
+    if (isHourly && val) {
         const [h, m] = val.split(':').map(Number)
         let endH = h + 2
         
@@ -372,13 +372,13 @@ export default function CreateLeaveRequestPage() {
                                 )}
                             </div>
                             
-                            {(endDate || isHourly) && (
+                            {(endDate || (isHourly && startTime)) && (
                                 <div>
                                     <label className="text-xs font-semibold text-gray-500 uppercase">Bitiş</label>
                                     <div className="text-lg font-medium text-gray-900 mt-1">
                                         {formatDateTR(endDate || startDate)}
                                     </div>
-                                    {isHourly && (
+                                    {isHourly && startTime && (
                                         <Input 
                                             type="time" 
                                             value={endTime} 
