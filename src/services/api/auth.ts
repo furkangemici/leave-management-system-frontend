@@ -105,8 +105,8 @@ export async function getAllUsers(): Promise<UserResponse[]> {
       throw new Error('Kullanıcı girişi yapılmamış. Lütfen giriş yapın.')
     }
     
-    // Check if user has HR role
-    const hasPermission = authState.roles?.some(role => ['HR'].includes(role))
+    // Check if user has HR role or belongs to HR department
+    const hasPermission = authState.roles?.some(role => ['HR'].includes(role)) || authState.departmentName === 'İnsan Kaynakları'
     if (!hasPermission) {
       throw new Error('Bu işlemi yapmak için HR yetkisi gereklidir.')
     }
@@ -115,6 +115,9 @@ export async function getAllUsers(): Promise<UserResponse[]> {
     const response = await api.get('/users', {
       headers: {
         'Authorization': `Bearer ${authState.token}`
+      },
+      params: {
+        size: 1000 // Get all users to avoid pagination hiding new ones
       }
     })
     
@@ -187,4 +190,16 @@ export type MessageResponse = {
 export async function changePassword(req: ChangePasswordRequest): Promise<MessageResponse> {
   const { data } = await api.post<MessageResponse>('/users/change-password', req)
   return data
+}
+
+export async function deleteUser(id: number): Promise<void> {
+  await api.delete(`/users/${id}`)
+}
+
+export async function deactivateUser(id: number): Promise<void> {
+  await api.delete(`/users/${id}`)
+}
+
+export async function reactivateUser(id: number): Promise<void> {
+  await api.put(`/users/${id}/activate`)
 }

@@ -14,7 +14,9 @@ export default function ProtectedRoute({ children, allowedRoles }: Props) {
   const departmentName = useAuthStore((s) => s.departmentName)
 
   if (!token) {
-    return <Navigate to="/login" state={{ from: location }} replace />
+    // URL parametrelerini koru (örn: ?requestId=1)
+    const searchParams = location.search
+    return <Navigate to={`/login${searchParams}`} state={{ from: location }} replace />
   }
 
   if (allowedRoles && allowedRoles.length > 0) {

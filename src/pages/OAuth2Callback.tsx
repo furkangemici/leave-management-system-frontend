@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../store/auth'
 import { getMyProfile } from '../services/api/employees'
@@ -9,6 +9,7 @@ export default function OAuth2Callback() {
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
   const [error, setError] = useState<string | null>(null)
+  const redirectHandled = useRef(false) // Prevent double redirect
 
   useEffect(() => {
     const token = searchParams.get('token')
@@ -25,6 +26,13 @@ export default function OAuth2Callback() {
     }
 
     const handleCallback = async () => {
+      // Prevent double execution (React Strict Mode)
+      if (redirectHandled.current) {
+        console.log('⏭️ Redirect already handled, skipping')
+        return
+      }
+      redirectHandled.current = true
+
       try {
         // 1. Geçici olarak token'ı set et ki request atabilsin
         setAuth({
@@ -47,8 +55,17 @@ export default function OAuth2Callback() {
           departmentName: profile.departmentName || ''
         })
 
-        // 4. Dashboard'a yönlendir
-        navigate('/dashboard', { replace: true })
+        // 4. Kaydedilmiş redirect path varsa oraya, yoksa dashboard'a yönlendir
+        const savedRedirect = localStorage.getItem('oauth_redirect')
+        console.log('🔍 Checking localStorage for redirect:', savedRedirect)
+        if (savedRedirect) {
+          localStorage.removeItem('oauth_redirect')
+          console.log('✅ Redirecting to saved path:', savedRedirect)
+          navigate(savedRedirect, { replace: true })
+        } else {
+          console.log('⚠️ No saved redirect, going to dashboard')
+          navigate('/dashboard', { replace: true })
+        }
       } catch (err: any) {
         console.error('Login Callback Error:', err)
         setError('Oturum bilgileri alınamadı.')

@@ -22,6 +22,7 @@ import {
   ChevronLeft,
   Calendar as CalendarIcon
 } from 'lucide-react'
+import { useAuthStore } from '../store/auth'
 
 // --- Date Helpers ---
 
@@ -90,16 +91,21 @@ export default function ManagerDashboard() {
   const [startDate, setStartDate] = useState<Date | null>(null)
   const [endDate, setEndDate] = useState<Date | null>(null)
   const calendarRef = useRef<HTMLDivElement>(null)
+  
+  const [processingIds, setProcessingIds] = useState<Set<number>>(new Set())
+  
+  // Get current user's roles
+  const userRoles = useAuthStore((s) => s.roles)
 
-  const loadRequests = async () => {
+  const loadRequests = async (silent = false) => {
     try {
-      setLoading(true)
+      if (!silent) setLoading(true)
       const data = await getManagerAllRequests()
       setRequests(data)
     } catch (e: any) {
       setError(e.message || 'Veriler yüklenemedi')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
@@ -117,7 +123,7 @@ export default function ManagerDashboard() {
       if (request) {
         setSelectedRequest(request)
         // URL'den parametreyi temizle
-        window.history.replaceState({}, '', '/manager/dashboard')
+        window.history.replaceState({}, '', window.location.pathname)
       }
     }
   }, [requests])
@@ -137,22 +143,38 @@ export default function ManagerDashboard() {
 
   const handleApprove = async (id: number) => {
     if (!confirm('Bu izni onaylamak istediğinize emin misiniz?')) return
+    
+    setProcessingIds(prev => new Set(prev).add(id))
     try {
       await approveLeaveRequest(id)
-      await loadRequests()
+      await loadRequests(true)
     } catch (e: any) {
       alert('Hata: ' + e.message)
+    } finally {
+      setProcessingIds(prev => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
     }
   }
 
   const handleReject = async (id: number) => {
     const reason = prompt('Reddetme nedeni:')
     if (reason === null) return
+
+    setProcessingIds(prev => new Set(prev).add(id))
     try {
       await rejectLeaveRequest(id, reason)
-      await loadRequests()
+      await loadRequests(true)
     } catch (e: any) {
       alert('Hata: ' + e.message)
+    } finally {
+      setProcessingIds(prev => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
     }
   }
 
@@ -315,6 +337,13 @@ export default function ManagerDashboard() {
     if (isHourly) return `${req.duration} Saat`
     const days = req.duration / 8
     return `${Number.isInteger(days) ? days : days.toFixed(1)} Gün`
+  }
+  
+  // Check if current user can approve this request
+  const canUserApprove = (req: ManagerLeaveResponseDTO) => {
+    if (!req.workflowNextApproverRole) return false
+    // Check if user has the required role
+    return userRoles?.includes(req.workflowNextApproverRole) || false
   }
 
   const getLeaveTypeColor = (type: string) => {
@@ -578,17 +607,35 @@ export default function ManagerDashboard() {
                                     <span className="font-bold text-gray-900">{getDurationText(req)}</span>
                                 </td>
                                 <td className="px-6 py-4">
-                                    {['PENDING_APPROVAL', 'APPROVED_HR', 'APPROVED_MANAGER'].includes(req.currentStatus) ? (
+                                    {req.currentStatus === 'PENDING_APPROVAL' ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-50 text-orange-600 text-xs font-medium">
                                             <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse"></span>
-                                            Bekliyor
+                                            Onay Bekliyor
+                                        </span>
+                                    ) : req.currentStatus === 'APPROVED_HR' ? (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-600 text-xs font-medium">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+                                            İK Onaylandı
+                                        </span>
+                                    ) : req.currentStatus === 'APPROVED_MANAGER' ? (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 text-xs font-medium">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                                            Yönetici Onaylandı
                                         </span>
                                     ) : req.currentStatus === 'APPROVED' ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-green-50 text-green-600 text-xs font-medium">
                                             Onaylandı
                                         </span>
-                                    ) : (
+                                    ) : req.currentStatus === 'REJECTED' ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium">
+                                            Reddedildi
+                                        </span>
+                                    ) : req.currentStatus === 'CANCELLED' ? (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-50 text-gray-600 text-xs font-medium">
+                                            İptal Edildi
+                                        </span>
+                                    ) : (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-50 text-gray-600 text-xs font-medium">
                                             {req.currentStatus}
                                         </span>
                                     )}
@@ -603,8 +650,10 @@ export default function ManagerDashboard() {
                                     >
                                         <Info size={18} />
                                     </Button>
-                                    {['PENDING_APPROVAL', 'APPROVED_HR', 'APPROVED_MANAGER'].includes(req.currentStatus) && (
-                                        <div className="flex items-center justify-end gap-2">
+                                    {/* Sadece sıra kullanıcının rolündeyse onayla/reddet butonlarını göster */}
+                                    {/* Sadece sıra kullanıcının rolündeyse onayla/reddet butonlarını göster */}
+                                    {['PENDING_APPROVAL', 'APPROVED_HR', 'APPROVED_MANAGER'].includes(req.currentStatus) && canUserApprove(req) && !processingIds.has(req.leaveRequestId) && (
+                                        <div className="flex items-center justify-end gap-2" title={`${req.workflowNextApproverRole} rolüyle onay bekleniyor`}>
                                             <Button 
                                                 size="sm" 
                                                 variant="ghost" 
@@ -622,6 +671,11 @@ export default function ManagerDashboard() {
                                             >
                                                 <Check size={18} />
                                             </Button>
+                                        </div>
+                                    )}
+                                    {processingIds.has(req.leaveRequestId) && (
+                                        <div className="flex items-center justify-end">
+                                             <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
                                         </div>
                                     )}
                                 </td>
@@ -684,7 +738,10 @@ export default function ManagerDashboard() {
                                         {(() => {
                                             switch (history.action) {
                                                 case 'APPROVED': return <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">Onayladı</span>
+                                                case 'APPROVED_HR': return <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">İK Onayladı</span>
+                                                case 'APPROVED_MANAGER': return <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-medium">Yönetici Onayladı</span>
                                                 case 'REJECTED': return <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-medium">Reddetti</span>
+                                                case 'CANCELLED': return <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">İptal Edildi</span>
                                                 case 'PENDING_APPROVAL': return <span className="text-xs px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-medium">Onaya Sundu</span>
                                                 default: return <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">{history.action}</span>
                                             }

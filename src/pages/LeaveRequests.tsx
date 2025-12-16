@@ -78,7 +78,7 @@ export default function LeaveRequestsPage() {
       if (request) {
         handleShowHistory(id)
         // URL'den parametreyi temizle
-        window.history.replaceState({}, '', '/leave-requests')
+        window.history.replaceState({}, '', window.location.pathname)
       }
     }
   }, [data, activeTab])

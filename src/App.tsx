@@ -39,6 +39,7 @@ function App() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/leave-requests" element={<LeaveRequestsPage />} />
+          <Route path="/my-leaves" element={<LeaveRequestsPage />} /> {/* Email link alias */}
           <Route path="/create-leave-request" element={<CreateLeaveRequestPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route

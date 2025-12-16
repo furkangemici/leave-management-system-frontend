@@ -163,12 +163,15 @@ export default function CreateLeaveRequestPage() {
         const [startH, startM] = startTime.split(':').map(Number)
         const [endH, endM] = endTime.split(':').map(Number)
         
-        finalStartDate.setHours(startH, startM)
+        finalStartDate.setHours(startH, startM, 0, 0)
         // End date is usually same day for hourly
         finalEndDate = new Date(startDate)
-        finalEndDate.setHours(endH, endM)
+        finalEndDate.setHours(endH, endM, 0, 0)
       } else {
-         // Full day logic if needed
+         // Günlük izinler için: Başlangıç 09:00, Bitiş 18:00
+         // Bu sayede timezone kayması önlenir
+         finalStartDate.setHours(9, 0, 0, 0)
+         finalEndDate.setHours(18, 0, 0, 0)
       }
 
       // Format for Backend: ISO string without milliseconds

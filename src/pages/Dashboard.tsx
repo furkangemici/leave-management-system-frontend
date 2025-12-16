@@ -9,14 +9,18 @@ import { Calendar, Clock, TrendingUp, Plane, Heart } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 const statusMap: Record<string, string> = {
-  PENDING: 'Beklemede',
+  PENDING_APPROVAL: 'Onay Bekliyor',
+  APPROVED_HR: 'İK Onaylandı',
+  APPROVED_MANAGER: 'Yönetici Onaylandı',
   APPROVED: 'Onaylandı',
   REJECTED: 'Reddedildi',
-  CANCELLED: 'İptal',
+  CANCELLED: 'İptal Edildi',
 }
 
 const statusColors: Record<string, string> = {
-  PENDING: 'bg-yellow-100 text-yellow-700 border-yellow-200',
+  PENDING_APPROVAL: 'bg-orange-100 text-orange-700 border-orange-200',
+  APPROVED_HR: 'bg-blue-100 text-blue-700 border-blue-200',
+  APPROVED_MANAGER: 'bg-indigo-100 text-indigo-700 border-indigo-200',
   APPROVED: 'bg-green-100 text-green-700 border-green-200',
   REJECTED: 'bg-red-100 text-red-700 border-red-200',
   CANCELLED: 'bg-gray-100 text-gray-700 border-gray-200',
@@ -47,7 +51,7 @@ export default function DashboardPage() {
         if (!mounted) return
         setProfile(p)
         setBalances(b)
-        setRecentRequests(r.slice(0, 5))
+        setRecentRequests(r) 
         setUpcomingHolidays(h)
       } catch (e: any) {
         setError(e.message || 'Veriler yüklenemedi')
@@ -58,6 +62,33 @@ export default function DashboardPage() {
     load()
     return () => {
       mounted = false
+    }
+  }, [])
+
+  // Sayfa görünür olduğunda verileri yenile
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        // Sayfa görünür hale geldiğinde verileri yenile
+        async function refresh() {
+          try {
+            const [b, r] = await Promise.all([
+              getMyLeaveBalances(),
+              getMyLeaveRequests()
+            ])
+            setBalances(b)
+            setRecentRequests(r)
+          } catch (e) {
+            console.error('Veri yenileme hatası:', e)
+          }
+        }
+        refresh()
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [])
 
@@ -224,17 +255,26 @@ export default function DashboardPage() {
                 const getDateInfo = (day: number) => {
                   const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
                   
-                  // İzin kontrolü
+                  // Lokal tarih formatı (timezone kayması önlenir)
+                  const toLocalDateStr = (date: string | Date) => {
+                    const d = new Date(date)
+                    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+                  }
+                  
+                  // İzin kontrolü (sadece aktif izinler: onaylı veya bekleyen)
                   const leave = recentRequests.find(l => {
-                    const start = new Date(l.startDate).toISOString().split('T')[0]
-                    const end = new Date(l.endDate).toISOString().split('T')[0]
+                    // İptal edilen ve reddedilen izinleri gösterme
+                    if (l.status === 'CANCELLED' || l.status === 'REJECTED') return false
+                    
+                    const start = toLocalDateStr(l.startDate)
+                    const end = toLocalDateStr(l.endDate)
                     return dateStr >= start && dateStr <= end
                   })
                   
                   // Resmi tatil kontrolü
                   const holiday = calendarHolidays.find(h => {
-                    const start = new Date(h.startDate).toISOString().split('T')[0]
-                    const end = new Date(h.endDate).toISOString().split('T')[0]
+                    const start = toLocalDateStr(h.startDate)
+                    const end = toLocalDateStr(h.endDate)
                     return dateStr >= start && dateStr <= end
                   })
                   

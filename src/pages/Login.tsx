@@ -1,6 +1,6 @@
 
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { Eye, EyeOff, Mail, Lock, ArrowRight, AlertCircle, CheckCircle2, Calendar } from 'lucide-react'
 import { login, forgotPassword } from '../services/api/auth'
 import { useAuthStore } from '../store/auth'
@@ -9,8 +9,9 @@ import { Button } from '../components/ui/button'
 
 export default function LoginPage() {
   const navigate = useNavigate()
-  // const location = useLocation() as any
-  // const from = location.state?.from?.pathname || '/dashboard'
+  const location = useLocation() as any
+  const from = location.state?.from?.pathname || '/dashboard'
+  const fromSearch = location.state?.from?.search || ''
   const setAuth = useAuthStore((s) => s.setAuth)
 
   const [view, setView] = useState<'login' | 'forgot'>('login')
@@ -37,7 +38,10 @@ export default function LoginPage() {
         roles: res.roles,
         departmentName: res.departmentName 
       })
-      navigate('/dashboard', { replace: true })
+      
+      // Kullanıcıyı geldiği sayfaya yönlendir (ProtectedRoute'dan gelen bilgi)
+      const redirectPath = from + fromSearch
+      navigate(redirectPath, { replace: true })
     } catch (err: any) {
       setError(err.message || 'Giriş yapılamadı. Lütfen bilgilerinizi kontrol edin.')
     } finally {
@@ -213,7 +217,18 @@ export default function LoginPage() {
                           type="button"
                           variant="outline"
                           className="w-full h-12 bg-white hover:bg-gray-50 text-gray-700 border-gray-200 font-medium shadow-sm transition-all flex items-center justify-center gap-3 rounded-xl active:scale-[0.98]"
-                          onClick={() => window.location.href = 'http://localhost:8080/oauth2/authorization/google'}
+                          onClick={() => {
+                            // OAuth'a gitmeden önce hedef URL'i kaydet (localStorage kullan - sessionStorage OAuth redirect'te kaybolabilir)
+                            const redirectPath = from + fromSearch
+                            console.log('🔵 OAuth redirect path:', redirectPath)
+                            if (redirectPath !== '/dashboard') {
+                              localStorage.setItem('oauth_redirect', redirectPath)
+                              console.log('✅ Saved to localStorage:', redirectPath)
+                            } else {
+                              console.log('⚠️ Default dashboard, not saving')
+                            }
+                            window.location.href = 'http://localhost:8080/oauth2/authorization/google'
+                          }}
                       >
                           <svg className="w-5 h-5" aria-hidden="true" viewBox="0 0 24 24">
                               <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />

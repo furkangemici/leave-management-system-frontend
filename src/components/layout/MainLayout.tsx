@@ -2,11 +2,12 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useRef } from 'react'
 import { useAuthStore } from '../../store/auth.ts'
 import { getManagerDashboardRequests, getMyLeaveRequests } from '../../services/api/leaves.ts'
+import { getMyProfile } from '../../services/api/employees.ts'
 import { LogOut, LayoutDashboard, User, FileText, Users, Building2, Calendar, Briefcase, BarChart3, TrendingUp, Bell } from 'lucide-react'
 
 export default function MainLayout() {
   const navigate = useNavigate()
-  const { roles, clear, userEmail, departmentName } = useAuthStore()
+  const { roles, clear, userEmail, departmentName, firstName, lastName, setUser, token } = useAuthStore()
   const isHR = roles?.includes('HR') || departmentName === 'İnsan Kaynakları'
   const isManager = roles?.includes('MANAGER')
   const isCEO = roles?.includes('CEO')
@@ -34,8 +35,28 @@ export default function MainLayout() {
     return 'Çalışan'
   })()
   
-  const displayName = userEmail ? userEmail.split('@')[0].split('.').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ') : 'Kullanıcı'
-  const initial = displayName.charAt(0)
+  const displayName = (firstName && lastName) 
+    ? `${firstName} ${lastName}`
+    : (userEmail ? userEmail.split('@')[0].split('.').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ') : 'Kullanıcı')
+  
+  const initial = (firstName && lastName) 
+      ? (firstName[0] + lastName[0]).toUpperCase()
+      : displayName.charAt(0)
+
+  // Fetch missing user details
+  useEffect(() => {
+    if (token && (!firstName || !lastName || !departmentName)) {
+        getMyProfile().then(user => {
+            setUser({ 
+                firstName: user.firstName, 
+                lastName: user.lastName, 
+                departmentName: user.departmentName || undefined 
+            })
+        }).catch(() => {
+            // ignore error
+        })
+    }
+  }, [token, firstName, lastName])
 
   // Notifications Logic
   type NotificationItem = {
@@ -56,19 +77,22 @@ export default function MainLayout() {
       if (isManager || isHR || isCEO) {
          try {
            const pending = await getManagerDashboardRequests()
-           if (pending.length > 0) {
-             // En son talebi bul (yeni eklenen)
-             const latest = pending[0] // Genelde API sıralı döner veya sıralayabiliriz
-             const notifId = `manager_pending_${latest.leaveRequestId}`
+           
+           // Her bekleyen talep için ayrı bildirim oluştur (en fazla 3 tane göster)
+           pending.slice(0, 3).forEach(request => {
+             const notifId = `pending_approval_${request.leaveRequestId}`
              
              if (!readIds.includes(notifId)) {
+                const employeeName = request.employeeFullName
+                const leaveType = request.leaveTypeName
+                
                 msgs.push({
                   id: notifId,
-                  message: `${pending.length} adet onay bekleyen izin talebi var.`,
-                  route: '/manager/dashboard'
+                  message: `${employeeName} - ${leaveType} onayınızı bekliyor.`,
+                  route: `/manager/dashboard?requestId=${request.leaveRequestId}`
                 })
              }
-           }
+           })
          } catch {}
       }
   
@@ -104,7 +128,13 @@ export default function MainLayout() {
       setNotifications(msgs)
     }
     
+    // İlk kontrolü hemen yap
     checkNotifications()
+    
+    // Her 30 saniyede bir kontrol et (polling)
+    const pollInterval = setInterval(() => {
+      checkNotifications()
+    }, 30000) // 30 saniye
 
     // Click outside to close
     const handleClickOutside = (event: MouseEvent) => {
@@ -113,7 +143,12 @@ export default function MainLayout() {
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    
+    // Cleanup
+    return () => {
+      clearInterval(pollInterval)
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
 
   }, [isManager, isHR, isCEO])
 
