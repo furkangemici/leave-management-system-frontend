@@ -62,6 +62,7 @@ export type ManagerLeaveResponseDTO = {
   leaveRequestId: number
   employeeFullName: string
   employeeDepartmentName: string
+  employeeRoles?: string[]
   leaveTypeName: string
   startDate: string
   endDate: string
@@ -70,6 +71,7 @@ export type ManagerLeaveResponseDTO = {
   workflowNextApproverRole: string
   approvalHistory: ApprovalHistoryDTO[]
   reason?: string | null
+  attachments?: AttachmentResponse[]
 }
 
 export type AttachmentResponse = {

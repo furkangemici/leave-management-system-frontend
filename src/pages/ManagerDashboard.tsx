@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
-import { getManagerAllRequests, approveLeaveRequest, rejectLeaveRequest } from '../services/api/leaves'
+import { getManagerAllRequests, approveLeaveRequest, rejectLeaveRequest, downloadLeaveAttachment } from '../services/api/leaves'
 import type { ManagerLeaveResponseDTO } from '../types/leaves'
 import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
@@ -20,7 +20,8 @@ import {
   Filter,
   Info,
   ChevronLeft,
-  Calendar as CalendarIcon
+  Calendar as CalendarIcon,
+  Paperclip
 } from 'lucide-react'
 import { useAuthStore } from '../store/auth'
 
@@ -74,6 +75,39 @@ const isDateInRange = (date: Date, start: Date | null, end: Date | null) => {
   return time >= start.getTime() && time <= end.getTime()
 }
 
+// Helper function to get status label based on workflow
+const getStatusLabel = (status: string, nextApproverRole?: string | null): string => {
+  if (status === 'PENDING_APPROVAL' && nextApproverRole) {
+    switch (nextApproverRole) {
+      case 'HR':
+        return 'İK Onayı Bekliyor'
+      case 'MANAGER':
+        return 'Yönetici Onayı Bekliyor'
+      case 'CEO':
+        return 'Genel Müdür Onayı Bekliyor'
+      default:
+        return 'Onay Bekliyor'
+    }
+  }
+  
+  // For other statuses, return standard labels
+  switch (status) {
+    case 'APPROVED_HR':
+      return 'İK Onayladı'
+    case 'APPROVED_MANAGER':
+      return 'Yönetici Onayladı'
+    case 'APPROVED':
+      return 'Onaylandı'
+    case 'REJECTED':
+      return 'Reddedildi'
+    case 'CANCELLED':
+      return 'İptal Edildi'
+    default:
+      return status
+  }
+}
+
+
 export default function ManagerDashboard() {
   const [requests, setRequests] = useState<ManagerLeaveResponseDTO[]>([])
   const [selectedRequest, setSelectedRequest] = useState<ManagerLeaveResponseDTO | null>(null)
@@ -94,8 +128,9 @@ export default function ManagerDashboard() {
   
   const [processingIds, setProcessingIds] = useState<Set<number>>(new Set())
   
-  // Get current user's roles
+  // Get current user's roles and department
   const userRoles = useAuthStore((s) => s.roles)
+  const userDepartment = useAuthStore((s) => s.departmentName)
 
   const loadRequests = async (silent = false) => {
     try {
@@ -175,6 +210,14 @@ export default function ManagerDashboard() {
         next.delete(id)
         return next
       })
+    }
+  }
+
+  const handleDownloadAttachment = async (attachmentId: number, fileName: string) => {
+    try {
+      await downloadLeaveAttachment(attachmentId, fileName)
+    } catch (e: any) {
+      alert('Belge indirilemedi: ' + e.message)
     }
   }
 
@@ -342,8 +385,34 @@ export default function ManagerDashboard() {
   // Check if current user can approve this request
   const canUserApprove = (req: ManagerLeaveResponseDTO) => {
     if (!req.workflowNextApproverRole) return false
+    
     // Check if user has the required role
-    return userRoles?.includes(req.workflowNextApproverRole) || false
+    const hasRequiredRole = userRoles?.includes(req.workflowNextApproverRole) || false
+    if (!hasRequiredRole) return false
+    
+    // Special check for MANAGER leave requests
+    // If the request is from a MANAGER, only CEO can approve it
+    // HR and the manager themselves should not see approve/reject buttons
+    const isManagerRequest = req.employeeRoles?.includes('MANAGER') || false
+    if (isManagerRequest) {
+      // Only CEO can approve manager leave requests
+      const isCEO = userRoles?.includes('CEO') || false
+      return isCEO
+    }
+    
+    // Special check for HR department leave requests
+    // If the request is from HR department and current user has HR role,
+    // only allow approval if user is the HR Manager (has MANAGER role and is in HR department)
+    const isHRDepartmentRequest = req.employeeDepartmentName === 'İnsan Kaynakları'
+    const currentUserHasHRRole = userRoles?.includes('HR') || false
+    
+    if (isHRDepartmentRequest && currentUserHasHRRole) {
+      // Check if user is HR Manager (has MANAGER role AND is in HR department)
+      const isHRManager = (userRoles?.includes('MANAGER') || false) && userDepartment === 'İnsan Kaynakları'
+      return isHRManager
+    }
+    
+    return true
   }
 
   const getLeaveTypeColor = (type: string) => {
@@ -572,6 +641,15 @@ export default function ManagerDashboard() {
                                         <div className="flex-1">
                                             <div className="flex items-center gap-2">
                                                 <div className="font-semibold text-gray-900">{req.employeeFullName}</div>
+                                                {req.attachments && req.attachments.length > 0 && (
+                                                    <div className="group/attach relative">
+                                                        <Paperclip className="w-4 h-4 text-green-600" />
+                                                        <div className="absolute left-0 bottom-full mb-2 hidden group-hover/attach:block z-50 whitespace-nowrap p-2 bg-gray-900 text-white text-xs rounded shadow-xl">
+                                                            {req.attachments.length} belge yüklendi
+                                                            <div className="absolute left-4 top-full w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                                                        </div>
+                                                    </div>
+                                                )}
                                                 {req.reason && (
                                                     <div className="group relative">
                                                         <FileText className="w-4 h-4 text-blue-500 cursor-help" />
@@ -610,29 +688,29 @@ export default function ManagerDashboard() {
                                     {req.currentStatus === 'PENDING_APPROVAL' ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-50 text-orange-600 text-xs font-medium">
                                             <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse"></span>
-                                            Onay Bekliyor
+                                            {getStatusLabel(req.currentStatus, req.workflowNextApproverRole)}
                                         </span>
                                     ) : req.currentStatus === 'APPROVED_HR' ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-600 text-xs font-medium">
                                             <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
-                                            İK Onaylandı
+                                            {getStatusLabel(req.currentStatus, req.workflowNextApproverRole)}
                                         </span>
                                     ) : req.currentStatus === 'APPROVED_MANAGER' ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 text-xs font-medium">
                                             <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
-                                            Yönetici Onaylandı
+                                            {getStatusLabel(req.currentStatus, req.workflowNextApproverRole)}
                                         </span>
                                     ) : req.currentStatus === 'APPROVED' ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-green-50 text-green-600 text-xs font-medium">
-                                            Onaylandı
+                                            {getStatusLabel(req.currentStatus, req.workflowNextApproverRole)}
                                         </span>
                                     ) : req.currentStatus === 'REJECTED' ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-600 text-xs font-medium">
-                                            Reddedildi
+                                            {getStatusLabel(req.currentStatus, req.workflowNextApproverRole)}
                                         </span>
                                     ) : req.currentStatus === 'CANCELLED' ? (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-50 text-gray-600 text-xs font-medium">
-                                            İptal Edildi
+                                            {getStatusLabel(req.currentStatus, req.workflowNextApproverRole)}
                                         </span>
                                     ) : (
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-50 text-gray-600 text-xs font-medium">
@@ -650,8 +728,8 @@ export default function ManagerDashboard() {
                                     >
                                         <Info size={18} />
                                     </Button>
-                                    {/* Sadece sıra kullanıcının rolündeyse onayla/reddet butonlarını göster */}
-                                    {/* Sadece sıra kullanıcının rolündeyse onayla/reddet butonlarını göster */}
+                                    
+                                    {/* Show approve/reject buttons if user can approve */}
                                     {['PENDING_APPROVAL', 'APPROVED_HR', 'APPROVED_MANAGER'].includes(req.currentStatus) && canUserApprove(req) && !processingIds.has(req.leaveRequestId) && (
                                         <div className="flex items-center justify-end gap-2" title={`${req.workflowNextApproverRole} rolüyle onay bekleniyor`}>
                                             <Button 
@@ -717,6 +795,36 @@ export default function ManagerDashboard() {
                                 <div className="flex-1">
                                     <h4 className="text-xs font-semibold text-blue-900 uppercase tracking-wider mb-1">Talep Açıklaması</h4>
                                     <p className="text-sm text-gray-700 leading-relaxed">{selectedRequest.reason}</p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                    
+                    {/* Yüklenen Belgeler */}
+                    {selectedRequest.attachments && selectedRequest.attachments.length > 0 && (
+                        <div className="p-4 bg-green-50/30 border-b border-green-100">
+                            <div className="flex items-start gap-2">
+                                <Paperclip className="w-4 h-4 text-green-600 mt-0.5 shrink-0" />
+                                <div className="flex-1">
+                                    <h4 className="text-xs font-semibold text-green-900 uppercase tracking-wider mb-2">Yüklenen Belgeler</h4>
+                                    <div className="space-y-2">
+                                        {selectedRequest.attachments.map((attachment) => (
+                                            <button
+                                                key={attachment.id}
+                                                onClick={() => handleDownloadAttachment(attachment.id, attachment.fileName)}
+                                                className="flex items-center gap-2 p-2 bg-white rounded border border-green-200 hover:border-green-400 hover:bg-green-50 transition-colors group w-full text-left"
+                                            >
+                                                <FileText className="w-4 h-4 text-green-600" />
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="text-sm font-medium text-gray-900 truncate">{attachment.fileName}</p>
+                                                    <p className="text-xs text-gray-500">
+                                                        {new Date(attachment.uploadDate).toLocaleDateString('tr-TR')}
+                                                    </p>
+                                                </div>
+                                                <Download className="w-4 h-4 text-green-600 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
                         </div>

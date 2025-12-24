@@ -26,6 +26,23 @@ const statusColors: Record<string, string> = {
   CANCELLED: 'bg-gray-100 text-gray-700 border-gray-200',
 }
 
+// Helper function to get status label based on workflow
+const getStatusLabel = (status: string, nextApproverRole?: string | null): string => {
+  if (status === 'PENDING_APPROVAL' && nextApproverRole) {
+    switch (nextApproverRole) {
+      case 'HR':
+        return 'İK Onayı Bekliyor'
+      case 'MANAGER':
+        return 'Yönetici Onayı Bekliyor'
+      case 'CEO':
+        return 'Genel Müdür Onayı Bekliyor'
+      default:
+        return 'Onay Bekliyor'
+    }
+  }
+  return statusMap[status] || status
+}
+
 export default function DashboardPage() {
   const navigate = useNavigate()
   const [profile, setProfile] = useState<UserResponse | null>(null)
@@ -527,7 +544,6 @@ export default function DashboardPage() {
           <Card className="bg-white border-gray-200 border">
             <CardContent className="pt-6">
               <div className="text-center">
-                <div className="text-4xl mb-3">🎉</div>
                 <h3 className="text-lg font-semibold mb-2 text-gray-900">Yıl Sonu Hatırlatması</h3>
                 <p className="text-sm text-gray-500 mb-4">
                   Lütfen kalan izinlerinizi planlarken yıl sonunu göz önünde bulundurunuz.
@@ -616,7 +632,7 @@ export default function DashboardPage() {
                         </td>
                         <td className="py-4 px-6">
                           <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border ${statusColors[request.status] || 'bg-gray-100 text-gray-700'}`}>
-                            {statusMap[request.status] || request.status}
+                            {getStatusLabel(request.status, request.workflowNextApproverRole)}
                           </span>
                         </td>
                         <td className="py-4 px-6">

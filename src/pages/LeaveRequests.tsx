@@ -18,6 +18,23 @@ const statusConfig: Record<string, { label: string, color: string, icon: any }> 
   CANCELLED: { label: 'İptal Edildi', color: 'bg-gray-100 text-gray-600 ring-gray-600/20', icon: Ban },
 }
 
+// Helper function to get status label based on workflow
+const getStatusLabel = (status: string, nextApproverRole?: string | null): string => {
+  if (status === 'PENDING_APPROVAL' && nextApproverRole) {
+    switch (nextApproverRole) {
+      case 'HR':
+        return 'İK Onayı Bekliyor'
+      case 'MANAGER':
+        return 'Yönetici Onayı Bekliyor'
+      case 'CEO':
+        return 'Genel Müdür Onayı Bekliyor'
+      default:
+        return 'Onay Bekliyor'
+    }
+  }
+  return statusConfig[status]?.label || status
+}
+
 export default function LeaveRequestsPage() {
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState<'my' | 'team'>('my')
@@ -296,7 +313,7 @@ export default function LeaveRequestsPage() {
                         <td className="px-6 py-4">
                             <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ring-1 ring-inset ${status.color}`}>
                                 <StatusIcon size={12} />
-                                {status.label}
+                                {getStatusLabel(r.status, r.workflowNextApproverRole)}
                             </span>
                         </td>
                         <td className="px-6 py-4 text-right">
